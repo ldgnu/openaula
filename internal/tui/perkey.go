@@ -92,7 +92,7 @@ func (p *perKeyModel) paint() {
 }
 
 func (m *Model) applyPerKey() {
-	pk := state.PerKey{Brightness: m.perkey.brightness, Colors: m.perkey.colors}
+	pk := state.PerKey{Brightness: m.perkey.brightness, Colors: m.perkey.colors, Active: true}
 	if len(pk.Colors) == 0 {
 		m.setError(fmt.Errorf("no hay ninguna tecla pintada"))
 		return

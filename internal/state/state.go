@@ -30,10 +30,13 @@ type Lighting struct {
 	Colorful   bool  `json:"colorful"`
 }
 
-// PerKey describes a per-key RGB layout.
+// PerKey describes a per-key RGB layout. Active records that per-key mode was
+// the last lighting command applied to the keyboard (so restores must replay
+// it instead of the uniform Lighting effect).
 type PerKey struct {
 	Brightness uint8          `json:"brightness"`
 	Colors     map[string]RGB `json:"colors"`
+	Active     bool           `json:"active,omitempty"`
 }
 
 // Events configures which system events flash the keyboard.

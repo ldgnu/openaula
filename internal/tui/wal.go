@@ -79,6 +79,7 @@ func (m *Model) applyWalColor() {
 		return
 	}
 	m.settings.Lighting = l
+	m.settings.PerKey.Active = false
 	m.settings.WalIndex = w.index
 	_ = m.store.Save(m.settings)
 	m.light = newLightingModel(l)
@@ -106,6 +107,7 @@ func (m *Model) applyWalOnStart() {
 		return
 	}
 	m.settings.Lighting = l
+	m.settings.PerKey.Active = false
 	_ = m.store.Save(m.settings)
 	m.light = newLightingModel(l)
 }

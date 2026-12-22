@@ -134,7 +134,7 @@ func Flash(svc *device.Service, store *state.Store, c [3]uint8, d time.Duration)
 // ---- flasher ----
 
 type flasher struct {
-	svc   *device.Service
+	svc   applier
 	store *state.Store
 
 	mu       sync.Mutex
@@ -155,13 +155,46 @@ func (f *flasher) flash(c [3]uint8) {
 	if err != nil {
 		return
 	}
-	restore := st.Lighting
+	saved := capture(st)
 	burst := state.Lighting{Mode: 1, R: c[0], G: c[1], B: c[2], Brightness: 5, Speed: 3}
 	if err := f.svc.ApplyLighting(burst); err != nil {
 		return
 	}
 	time.Sleep(f.duration)
-	_ = f.svc.ApplyLighting(restore)
+	_ = restoreConfig(f.svc, saved)
+}
+
+// applier is the subset of *device.Service used by events. It lets the
+// restore logic be tested without a real keyboard.
+type applier interface {
+	ApplyLighting(state.Lighting) error
+	ApplyPerKey(state.PerKey) error
+}
+
+// snapshot is the active configuration captured before a temporary change
+// (flash, suspend overlay, lock overlay).
+type snapshot struct {
+	Lighting state.Lighting
+	PerKey   state.PerKey
+}
+
+func capture(st state.Settings) snapshot {
+	return snapshot{Lighting: st.Lighting, PerKey: st.PerKey}
+}
+
+func shouldRestorePerKey(pk state.PerKey) bool {
+	return pk.Active && len(pk.Colors) > 0
+}
+
+// restoreConfig puts the keyboard back into the mode that was active before
+// the temporary effect. ApplyLighting leaves per-key mode (0x80 header), so an
+// active per-key layout must be replayed instead. Otherwise the saved Lighting
+// is restored, including mode 0 (off).
+func restoreConfig(svc applier, s snapshot) error {
+	if shouldRestorePerKey(s.PerKey) {
+		return svc.ApplyPerKey(s.PerKey)
+	}
+	return svc.ApplyLighting(s.Lighting)
 }
 
 // ---- sources ----
@@ -270,14 +303,15 @@ func watchFullCharge(ctx context.Context, f *flasher, level int, color [3]uint8,
 
 type overlay struct {
 	mu    sync.Mutex
-	svc   *device.Service
-	saved *state.Lighting
+	svc   applier
+	saved *snapshot
 }
 
-func (o *overlay) stash(l state.Lighting) {
+func (o *overlay) stash(st state.Settings) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	o.saved = &l
+	s := capture(st)
+	o.saved = &s
 }
 
 func (o *overlay) restore() {
@@ -286,7 +320,7 @@ func (o *overlay) restore() {
 	if o.saved == nil {
 		return
 	}
-	_ = o.svc.ApplyLighting(*o.saved)
+	_ = restoreConfig(o.svc, *o.saved)
 	o.saved = nil
 }
 
@@ -313,7 +347,7 @@ func watchSleep(ctx context.Context, f *flasher, o *overlay) {
 		if sleeping && !armed {
 			armed = true
 			if st, err := f.store.Load(); err == nil {
-				o.stash(st.Lighting)
+				o.stash(st)
 			}
 			_ = f.svc.ApplyLighting(state.Lighting{Mode: 0})
 		} else if !sleeping && armed {
@@ -347,7 +381,7 @@ func watchLock(ctx context.Context, f *flasher, o *overlay, color [3]uint8) {
 			}
 			locked = true
 			if st, err := f.store.Load(); err == nil {
-				o.stash(st.Lighting)
+				o.stash(st)
 			}
 			_ = f.svc.ApplyLighting(state.Lighting{
 				Mode: 1, R: color[0], G: color[1], B: color[2], Brightness: 2, Speed: 3,
@@ -463,6 +497,7 @@ func watchSchedule(ctx context.Context, f *flasher, o Opts) {
 				l.Brightness = brightness
 				if err := f.svc.ApplyLighting(l); err == nil {
 					st.Lighting = l
+					st.PerKey.Active = false
 					_ = f.store.Save(st)
 				}
 			}

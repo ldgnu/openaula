@@ -246,6 +246,7 @@ func (s *Server) handleLight(w http.ResponseWriter, r *http.Request) {
 	}
 	st, _ := s.store.Load()
 	st.Lighting = l
+	st.PerKey.Active = false
 	_ = s.store.Save(st)
 	writeJSON(w, http.StatusOK, l)
 }
@@ -258,6 +259,7 @@ func (s *Server) handleOff(w http.ResponseWriter, r *http.Request) {
 	}
 	st, _ := s.store.Load()
 	st.Lighting = l
+	st.PerKey.Active = false
 	_ = s.store.Save(st)
 	writeJSON(w, http.StatusOK, map[string]string{"result": "off"})
 }
@@ -271,6 +273,7 @@ func (s *Server) handlePerKey(w http.ResponseWriter, r *http.Request) {
 	if pk.Brightness == 0 {
 		pk.Brightness = 5
 	}
+	pk.Active = true
 	if err := s.svc.ApplyPerKey(pk); err != nil {
 		writeDeviceErr(w, err)
 		return
@@ -366,6 +369,7 @@ func (s *Server) handleWalApply(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	st.Lighting = l
+	st.PerKey.Active = false
 	_ = s.store.Save(st)
 	writeJSON(w, http.StatusOK, map[string]any{"color": c, "index": req.Index})
 }
@@ -491,14 +495,14 @@ func (s *Server) handleApplyProfile(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, err)
 		return
 	}
-	if st.Lighting.Mode > 0 {
-		if err := s.svc.ApplyLighting(st.Lighting); err != nil {
+	st.PerKey.Active = st.PerKey.Active && len(st.PerKey.Colors) > 0
+	if st.PerKey.Active {
+		if err := s.svc.ApplyPerKey(st.PerKey); err != nil {
 			writeDeviceErr(w, err)
 			return
 		}
-	}
-	if len(st.PerKey.Colors) > 0 {
-		if err := s.svc.ApplyPerKey(st.PerKey); err != nil {
+	} else if st.Lighting.Mode > 0 {
+		if err := s.svc.ApplyLighting(st.Lighting); err != nil {
 			writeDeviceErr(w, err)
 			return
 		}

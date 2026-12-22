@@ -187,6 +187,7 @@ func (m *Model) applyLighting() {
 		return
 	}
 	m.settings.Lighting = lighting
+	m.settings.PerKey.Active = false
 	_ = m.store.Save(m.settings)
 	m.setStatus("Aplicado: %s", modeName(l.mode))
 }

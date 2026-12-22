@@ -113,14 +113,14 @@ func (m *Model) applyProfile(name string) {
 		m.setError(err)
 		return
 	}
-	if st.Lighting.Mode > 0 {
-		if err := m.svc.ApplyLighting(st.Lighting); err != nil {
+	st.PerKey.Active = st.PerKey.Active && len(st.PerKey.Colors) > 0
+	if st.PerKey.Active {
+		if err := m.svc.ApplyPerKey(st.PerKey); err != nil {
 			m.setError(err)
 			return
 		}
-	}
-	if len(st.PerKey.Colors) > 0 {
-		if err := m.svc.ApplyPerKey(st.PerKey); err != nil {
+	} else if st.Lighting.Mode > 0 {
+		if err := m.svc.ApplyLighting(st.Lighting); err != nil {
 			m.setError(err)
 			return
 		}

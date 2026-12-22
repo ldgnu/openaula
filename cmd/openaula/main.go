@@ -144,7 +144,11 @@ func cmdStatus(svc *device.Service, store *state.Store, args []string) error {
 	}
 	if st.Writable {
 		fmt.Printf("modo de luz:  %d\n", st.Settings.Lighting.Mode)
-		fmt.Printf("per-key:      %d teclas\n", len(st.Settings.PerKey.Colors))
+		active := ""
+		if st.Settings.PerKey.Active {
+			active = " (activo)"
+		}
+		fmt.Printf("per-key:      %d teclas%s\n", len(st.Settings.PerKey.Colors), active)
 		fmt.Printf("remaps:       %d normal · %d FN\n", len(st.Settings.Remap.Normal), len(st.Settings.Remap.FN))
 		fmt.Printf("sistema:      %s\n", st.Settings.OS)
 	}
@@ -196,6 +200,7 @@ func cmdLight(svc *device.Service, store *state.Store, args []string) error {
 		return err
 	}
 	st.Lighting = l
+	st.PerKey.Active = false
 	if err := store.Save(st); err != nil {
 		return err
 	}
@@ -324,6 +329,7 @@ func cmdWal(svc *device.Service, store *state.Store, args []string) error {
 			return err
 		}
 		st.Lighting = l
+		st.PerKey.Active = false
 		st.WalIndex = *index
 		if *follow {
 			st.FollowWal = true
@@ -428,7 +434,13 @@ func cmdPerKey(svc *device.Service, store *state.Store, args []string) error {
 		return err
 	}
 	if *apply {
-		if err := svc.ApplyPerKey(st.PerKey); err != nil {
+		pk := st.PerKey
+		pk.Active = true
+		if err := svc.ApplyPerKey(pk); err != nil {
+			return err
+		}
+		st.PerKey = pk
+		if err := store.Save(st); err != nil {
 			return err
 		}
 		fmt.Println("OK")
@@ -459,7 +471,7 @@ func cmdPerKey(svc *device.Service, store *state.Store, args []string) error {
 	if len(colors) == 0 {
 		return fmt.Errorf("indicá --all r,g,b o tecla=r,g,b")
 	}
-	pk := state.PerKey{Brightness: uint8(*brightness), Colors: colors}
+	pk := state.PerKey{Brightness: uint8(*brightness), Colors: colors, Active: true}
 	if err := svc.ApplyPerKey(pk); err != nil {
 		return err
 	}
